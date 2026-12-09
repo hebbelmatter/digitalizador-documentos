@@ -24,6 +24,8 @@ salida_controles/
 *.xlsx
 *.xls
 *.csv
+# …excepto la plantilla vacía que usa el programa (sin datos de pacientes)
+!digitalizador/datos/*.xlsx
 .procesados.json
 
 # Sistema

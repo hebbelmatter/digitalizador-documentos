@@ -1,0 +1,62 @@
+DIGITALIZADOR DE DOCUMENTOS - INSTALACION EN WINDOWS
+====================================================
+
+Se hace una sola vez. Necesita internet la primera vez (para instalar librerias).
+
+1) INSTALAR PYTHON
+   - Descargar Python 3.12 o superior: https://www.python.org/downloads/windows/
+   - IMPORTANTE: en la primera pantalla del instalador marcar
+     "Add python.exe to PATH" y luego "Install Now".
+
+2) INSTALAR TESSERACT (motor de OCR)
+   - Descargar el instalador de 64 bits:
+     https://github.com/UB-Mannheim/tesseract/wiki
+     (si ese PC no abre GitHub, descargarlo desde otro equipo y copiarlo con un pendrive)
+   - En "Choose Components" > "Additional language data" marcar "Spanish".
+   - Dejar la carpeta por defecto: C:\Program Files\Tesseract-OCR
+
+3) DESCOMPRIMIR ESTE PROYECTO
+   - Clic derecho en digitalizador-documentos.zip > "Extraer todo"
+   - Por ejemplo en: Documentos\digitalizador-documentos
+
+4) ABRIR EL PROGRAMA (se abre en "Interconsultas no pertinentes")
+   - Doble clic en iniciar.bat
+   - La primera vez demora unos minutos (instala librerias).
+   - Se abre el navegador en http://127.0.0.1:8765 : arrastrar los documentos.
+   - Los resultados quedan en la carpeta "salida". El boton "Descargar Excel"
+     entrega resumen.xlsx (hoja Documentos y hoja Paginas).
+   - Para cerrar: cerrar la ventana negra.
+
+INTERCONSULTAS NO PERTINENTES
+   1. (Opcional) "Usar mi planilla...": elegir la planilla Excel actual para continuarla.
+   2. Arrastrar los PDF de las interconsultas.
+   3. Revisar cada tarjeta: corregir lo que haga falta y hacer clic en UOM, JUNAEB o UAPO
+      mirando la imagen de lo escrito a mano.
+   4. "Agregar a la planilla" y luego "Descargar planilla".
+   UOM se agrega en la hoja ">65"; el resto en "Hoja1". Los folios repetidos no se agregan.
+
+ACTUALIZAR A UNA VERSION NUEVA
+   - Descomprimir el zip nuevo y copiar su contenido ENCIMA de la carpeta actual
+     (aceptar "Reemplazar los archivos en el destino").
+   - NO borrar las carpetas .venv ni salida.
+   - Abrir iniciar.bat: instala solo lo que falte.
+
+SI ALGO FALLA
+   - "Windows protegio su PC": clic en "Mas informacion" > "Ejecutar de todas formas".
+   - "Python no se encontro" o se abre la Microsoft Store: reinstalar Python marcando
+     "Add python.exe to PATH". Borrar la carpeta .venv del proyecto y volver a abrir iniciar.bat.
+   - Fallo la instalacion de librerias (red institucional / proxy): borrar la carpeta .venv,
+     revisar la conexion o pedir a TI acceso a pypi.org, y volver a abrir iniciar.bat.
+   - "Failed loading language 'spa'": reinstalar Tesseract marcando "Spanish",
+     o copiar spa.traineddata y eng.traineddata a la carpeta tessdata.
+   - Aviso "PDF sin texto seleccionable": falta pdf.ttf en la carpeta tessdata.
+     El programa funciona igual (texto y Excel), pero el PDF no permite buscar texto.
+   - Tesseract instalado en otra carpeta: abrir cmd en la carpeta del proyecto y ejecutar
+       .venv\Scripts\activate
+       python -m digitalizador web --tesseract "C:\ruta\a\tesseract.exe"
+
+USO POR LINEA DE COMANDOS (opcional)
+   Abrir cmd en la carpeta del proyecto:
+       .venv\Scripts\activate
+       python -m digitalizador procesar "C:\Escaneos" -o salida
+       python -m digitalizador vigilar "C:\Escaneos" -o salida

@@ -15,15 +15,26 @@ from pypdf import PdfReader, PdfWriter
 IDIOMA_POR_DEFECTO = "spa+eng"
 
 
+def _fijar_tessdata(exe: str) -> None:
+    """Si junto a tesseract.exe hay una carpeta tessdata, la usa (por si se movió la instalación)."""
+    tessdata = Path(exe).parent / "tessdata"
+    if not os.environ.get("TESSDATA_PREFIX") and tessdata.is_dir():
+        os.environ["TESSDATA_PREFIX"] = str(tessdata)
+
+
 def configurar_tesseract(ruta: str | None = None) -> None:
     """Ubica tesseract.exe en Windows si no está en el PATH."""
     ruta = ruta or os.environ.get("TESSERACT_CMD")
     if ruta:
         pytesseract.pytesseract.tesseract_cmd = ruta
+        _fijar_tessdata(ruta)
         return
     if shutil.which("tesseract"):
         return
     for candidato in (
+        # Instalación "solo para mí" del instalador de UB Mannheim
+        os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "Tesseract-OCR", "tesseract.exe"),
+        os.path.join(os.environ.get("LOCALAPPDATA", ""), "Tesseract-OCR", "tesseract.exe"),
         r"C:\Program Files\Tesseract-OCR\tesseract.exe",
         r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe",
         "/opt/homebrew/bin/tesseract",
@@ -31,6 +42,7 @@ def configurar_tesseract(ruta: str | None = None) -> None:
     ):
         if Path(candidato).exists():
             pytesseract.pytesseract.tesseract_cmd = candidato
+            _fijar_tessdata(candidato)
             return
 
 
@@ -46,14 +58,44 @@ def corregir_orientacion(img: Image.Image) -> Image.Image:
     return img
 
 
-def ocr_pagina(img: Image.Image, idioma: str = IDIOMA_POR_DEFECTO) -> tuple[str, bytes, float]:
-    """Devuelve (texto, pdf_de_una_página_buscable, confianza_media)."""
-    texto = pytesseract.image_to_string(img, lang=idioma, config="--psm 3")
-    pdf = pytesseract.image_to_pdf_or_hocr(img, lang=idioma, extension="pdf")
-    datos = pytesseract.image_to_data(img, lang=idioma, output_type=pytesseract.Output.DICT)
+def _texto_desde_datos(datos: dict) -> str:
+    """Reconstruye el texto por líneas a partir de image_to_data (evita una pasada extra de OCR)."""
+    lineas: list[str] = []
+    actual, clave_actual = [], None
+    for i, palabra in enumerate(datos["text"]):
+        if not palabra.strip():
+            continue
+        clave = (datos["block_num"][i], datos["par_num"][i], datos["line_num"][i])
+        if clave != clave_actual:
+            if actual:
+                lineas.append(" ".join(actual))
+            if clave_actual and clave[:2] != clave_actual[:2]:
+                lineas.append("")  # nuevo párrafo
+            actual, clave_actual = [], clave
+        actual.append(palabra)
+    if actual:
+        lineas.append(" ".join(actual))
+    return "\n".join(lineas)
+
+
+def _pdf_solo_imagen(img: Image.Image) -> bytes:
+    buf = io.BytesIO()
+    img.convert("RGB").save(buf, format="PDF", resolution=300)
+    return buf.getvalue()
+
+
+def ocr_pagina(img: Image.Image, idioma: str = IDIOMA_POR_DEFECTO) -> tuple[str, bytes, float, bool]:
+    """Devuelve (texto, pdf_de_una_página, confianza_media, pdf_es_buscable)."""
+    datos = pytesseract.image_to_data(img, lang=idioma, config="--psm 3", output_type=pytesseract.Output.DICT)
+    texto = _texto_desde_datos(datos)
     confs = [float(c) for c, t in zip(datos["conf"], datos["text"]) if t.strip() and float(c) >= 0]
     conf = sum(confs) / len(confs) if confs else 0.0
-    return texto, pdf, conf
+    try:
+        pdf = pytesseract.image_to_pdf_or_hocr(img, lang=idioma, extension="pdf")
+        return texto, pdf, conf, True
+    except (OSError, pytesseract.TesseractError):
+        # Falta pdf.ttf o configs/pdf en tessdata: se guarda el PDF sin capa de texto.
+        return texto, _pdf_solo_imagen(img), conf, False
 
 
 def unir_pdfs(paginas_pdf: list[bytes], destino: Path, titulo: str = "") -> None:

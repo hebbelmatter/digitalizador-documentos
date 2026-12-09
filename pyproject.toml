@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "digitalizador-documentos"
-version = "0.1.0"
+version = "0.3.0"
 description = "Digitaliza documentos en local: limpieza de imagen, OCR en español, PDF buscable y extracción de datos (RUT, nombre, fechas)."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -34,3 +34,6 @@ controles = "controles.cli:main"
 
 [tool.setuptools]
 packages = ["digitalizador", "controles"]
+
+[tool.setuptools.package-data]
+digitalizador = ["datos/*"]

@@ -35,6 +35,35 @@ def _armar_opciones(a: argparse.Namespace) -> Opciones:
     )
 
 
+def _interconsultas(a: argparse.Namespace) -> int:
+    from .cargar import listar_documentos
+    from .interconsulta import leer_sic
+    from .planilla_sic import agregar_a_planilla
+
+    archivos = [p for p in listar_documentos(a.entrada) if p.suffix.lower() == ".pdf"]
+    if not archivos:
+        print(f"No hay PDF en {a.entrada}")
+        return 1
+    sics = []
+    for i, ruta in enumerate(archivos, 1):
+        print(f"[{i}/{len(archivos)}] {ruta.name}")
+        try:
+            d = leer_sic(ruta, idioma=a.idioma)
+        except Exception as e:
+            print(f"  ✗ Error: {e}")
+            continue
+        print(f"  {d.folio or '—'} · {d.rut or '—'} · {d.nombre or '—'} · priorizador: {d.priorizador or 'SIN CONFIRMAR'}")
+        for aviso in d.avisos:
+            print(f"  ⚠ {aviso}")
+        sics.append(d.como_dict())
+    datos, res = agregar_a_planilla(a.planilla, sics)
+    a.salida.write_bytes(datos)
+    print(f"\nAgregadas: {len(res.agregadas)} {res.por_hoja} · Ya estaban: {len(res.duplicadas)}")
+    print(f"Planilla: {a.salida.resolve()}")
+    print("Revisa la columna INDICACION PRIORIZADOR: la letra manuscrita se confirma mejor en la pantalla web.")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="digitalizar",
@@ -52,26 +81,43 @@ def main(argv: list[str] | None = None) -> int:
     v.add_argument("--intervalo", type=float, default=3.0, help="segundos entre revisiones")
     _opciones_comunes(v)
 
-    w = sub.add_parser("web", help="abrir la interfaz web local")
+    x = sub.add_parser("excel", help="regenerar resumen.xlsx a partir de lo ya procesado")
+    x.add_argument("-o", "--salida", type=Path, default=Path("salida"))
+
+    w = sub.add_parser("web", help="abrir la interfaz local en el navegador")
     w.add_argument("-o", "--salida", type=Path, default=Path("salida"))
     w.add_argument("--puerto", type=int, default=8765)
     w.add_argument("--idioma", default=ocr.IDIOMA_POR_DEFECTO)
     w.add_argument("--tesseract")
     w.add_argument("--no-abrir", action="store_true", help="no abrir el navegador")
+    w.add_argument("--pagina", default="", help="página inicial, p. ej. interconsultas")
+
+    s = sub.add_parser("interconsultas", help="leer SIC escaneadas y agregarlas a la planilla de no pertinentes")
+    s.add_argument("entrada", type=Path, help="PDF o carpeta con PDF de interconsultas")
+    s.add_argument("--planilla", type=Path, help="planilla .xlsx a continuar (por defecto, plantilla vacía)")
+    s.add_argument("-o", "--salida", type=Path, default=Path("SIC_NO_PERTINENTES.xlsx"), help="Excel resultante")
+    s.add_argument("--idioma", default=ocr.IDIOMA_POR_DEFECTO)
+    s.add_argument("--tesseract")
 
     a = parser.parse_args(argv)
-    ocr.configurar_tesseract(a.tesseract)
+    ocr.configurar_tesseract(getattr(a, "tesseract", None))
 
     if a.comando == "procesar":
         if not a.entrada.exists():
             parser.error(f"No existe: {a.entrada}")
         filas = procesar(a.entrada, a.salida, _armar_opciones(a))
-        print(f"\nListo: {len(filas)} documento(s). Resumen en {a.salida / 'resumen.csv'}")
+        print(f"\nListo: {len(filas)} documento(s). Resumen en {a.salida / 'resumen.xlsx'}")
     elif a.comando == "vigilar":
         a.carpeta.mkdir(parents=True, exist_ok=True)
         vigilar(a.carpeta, a.salida, _armar_opciones(a), intervalo=a.intervalo)
+    elif a.comando == "excel":
+        from .excel import generar_excel
+
+        print(f"Excel generado: {generar_excel(a.salida)}")
     elif a.comando == "web":
         from .web import iniciar
 
-        iniciar(a.salida, puerto=a.puerto, idioma=a.idioma, abrir=not a.no_abrir)
+        iniciar(a.salida, puerto=a.puerto, idioma=a.idioma, abrir=not a.no_abrir, pagina=a.pagina)
+    elif a.comando == "interconsultas":
+        return _interconsultas(a)
     return 0

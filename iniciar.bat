@@ -1,14 +1,16 @@
 @echo off
-REM Doble clic para abrir el digitalizador en Windows.
+rem Doble clic para abrir el digitalizador en Windows.
 cd /d "%~dp0"
-if not exist .venv (
-  echo Preparando el programa por primera vez...
+rem Se usa .venv\Scripts\python.exe directamente: sigue funcionando si se mueve la carpeta.
+set "PY=%~dp0.venv\Scripts\python.exe"
+"%PY%" -c "import digitalizador, flask" 2>nul
+if errorlevel 1 (
+  echo Preparando el programa ^(solo la primera vez o si se movio la carpeta^)...
+  if exist .venv rmdir /s /q .venv
   py -3 -m venv .venv || python -m venv .venv
-  call .venv\Scripts\activate.bat
-  python -m pip install --upgrade pip
-  pip install -r requirements.txt
-) else (
-  call .venv\Scripts\activate.bat
+  "%PY%" -m pip install --upgrade pip
 )
-python -m digitalizador web
+rem Instala lo que falte tras una actualizacion (rapido si ya esta todo).
+"%PY%" -m pip install -q --disable-pip-version-check -r requirements.txt
+"%PY%" -m digitalizador web --pagina interconsultas
 pause

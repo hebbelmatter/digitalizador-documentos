@@ -5,7 +5,9 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections import Counter
 from dataclasses import asdict, dataclass, field
+from datetime import date
 
 # ---------------------------------------------------------------- RUT ---
 
@@ -67,6 +69,19 @@ def _sin_tildes(s: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFD", s) if unicodedata.category(c) != "Mn")
 
 
+ANIO_MAXIMO = date.today().year + 1  # descarta errores de OCR como "2073"
+
+
+def _fecha_valida(d: int, mes: int, a: int) -> bool:
+    if not (1 <= mes <= 12 and 1900 <= a <= ANIO_MAXIMO):
+        return False
+    try:
+        date(a, mes, d)
+        return True
+    except ValueError:
+        return False
+
+
 def buscar_fechas(texto: str) -> list[str]:
     """Devuelve fechas en formato ISO (AAAA-MM-DD), en orden de aparición."""
     hallazgos: list[tuple[int, str]] = []
@@ -74,12 +89,12 @@ def buscar_fechas(texto: str) -> list[str]:
         d, mes, a = int(m.group(1)), int(m.group(2)), int(m.group(3))
         if a < 100:
             a += 2000 if a < 50 else 1900
-        if 1 <= d <= 31 and 1 <= mes <= 12 and 1900 <= a <= 2100:
+        if _fecha_valida(d, mes, a):
             hallazgos.append((m.start(), f"{a:04d}-{mes:02d}-{d:02d}"))
     for m in _RE_FECHA_TXT.finditer(texto):
         mes = MESES.get(_sin_tildes(m.group(2)).lower())
         d, a = int(m.group(1)), int(m.group(3))
-        if mes and 1 <= d <= 31 and 1900 <= a <= 2100:
+        if mes and _fecha_valida(d, mes, a):
             hallazgos.append((m.start(), f"{a:04d}-{mes:02d}-{d:02d}"))
     vistos, salida = set(), []
     for _, f in sorted(hallazgos):
@@ -113,13 +128,17 @@ def buscar_telefonos(texto: str) -> list[str]:
 _RE_PALABRA_NOMBRE = re.compile(r"^[A-ZÁÉÍÓÚÑ][A-Za-zÁÉÍÓÚÑáéíóúñü'-]+[,.]?$")
 _CONECTORES = {"de", "del", "la", "las", "los", "y"}  # "María de los Ángeles"
 _RE_ETIQUETA_NOMBRE = re.compile(
-    r"\b(?:nombre\s+(?:del|de\s+la)\s+(?:alumn[oa]|postulante|estudiante)|apellidos?\s+y\s+nombres?"
-    r"|nombres?(?:\s+completo)?|alumn[oa](?:\s*\(a\))?|postulante|estudiante|don|do[ñn]a)\b\s*[:.]?",
+    r"\b(?:nombre\s+(?:del|de\s+la)\s+(?:paciente|alumn[oa]|postulante|estudiante|usuari[oa])"
+    r"|nombre\s+paciente|apellidos?\s+y\s+nombres?|nombres?(?:\s+completo)?|paciente"
+    r"|alumn[oa](?:\s*\(a\))?|postulante|estudiante|don|do[ñn]a|sr\.?|sra\.?)\b\s*[:.]?",
     re.IGNORECASE,
 )
 _PALABRAS_NO_NOMBRE = {
     "rut", "run", "fecha", "curso", "colegio", "nacimiento", "certificado", "nombre", "nombres",
     "alumno", "alumna", "postulante", "estudiante", "apoderado", "domicilio", "es", "cursa",
+    "paciente", "edad", "sexo", "ficha", "previsión", "prevision", "fonasa", "isapre", "diagnóstico",
+    "diagnostico", "servicio", "médico", "medico", "dr", "dra", "teléfono", "telefono", "dirección",
+    "direccion", "años", "n°", "nº",
 }
 
 
@@ -153,16 +172,25 @@ def buscar_nombre(texto: str) -> str:
 
 # --------------------------------------------------- Tipo de documento ---
 
+# Palabras clave por tipo. Las frases (con espacio) pesan 3, las palabras sueltas 1.
+# Edita esta lista para agregar o ajustar tipos.
 TIPOS = {
-    "cedula_identidad": ["cédula de identidad", "cedula de identidad", "registro civil", "run", "identity card"],
-    "certificado_nacimiento": ["certificado de nacimiento", "nacimiento", "circunscripción"],
-    "certificado_notas": ["certificado anual de estudios", "concentración de notas", "calificaciones",
-                          "promedio", "notas", "asignatura"],
-    "certificado_alumno_regular": ["alumno regular", "alumna regular"],
-    "informe_personalidad": ["informe de personalidad", "desarrollo personal", "personalidad"],
-    "comprobante_domicilio": ["boleta", "domicilio", "cuenta de", "consumo"],
-    "certificado_medico": ["certificado médico", "diagnóstico", "médico", "licencia"],
-    "formulario_postulacion": ["postulación", "ficha de matrícula", "formulario", "apoderado"],
+    "epicrisis": ["epicrisis", "alta médica", "alta medica", "resumen de alta", "fecha de egreso"],
+    "interconsulta": ["interconsulta", "solicitud de interconsulta", "especialidad de destino", "sic"],
+    "receta": ["receta", "receta médica", "prescripción", "posología", "dosis", "comprimidos"],
+    "resultado_examen": ["resultado", "laboratorio", "hemograma", "valor de referencia", "valores de referencia",
+                         "glicemia", "creatinina", "orina", "examen"],
+    "informe_imagen": ["informe radiológico", "radiografía", "ecografía", "tomografía", "resonancia",
+                       "mamografía", "imagenología", "hallazgos"],
+    "protocolo_operatorio": ["protocolo operatorio", "cirujano", "anestesia", "pabellón", "procedimiento quirúrgico"],
+    "evolucion_clinica": ["evolución", "anamnesis", "examen físico", "hipótesis diagnóstica", "plan:",
+                          "atención ambulatoria", "dau", "atención de urgencia", "control"],
+    "consentimiento": ["consentimiento informado", "autorizo", "riesgos del procedimiento"],
+    "citacion": ["citación", "citacion", "hora agendada", "agenda", "fecha de atención", "policlínico"],
+    "licencia_medica": ["licencia médica", "reposo", "días de reposo"],
+    "cedula_identidad": ["cédula de identidad", "cedula de identidad", "registro civil e identificación",
+                         "identity card"],
+    "certificado": ["certificado", "certifica que", "se extiende el presente"],
 }
 
 
@@ -176,28 +204,84 @@ def clasificar(texto: str) -> str:
 # ------------------------------------------------------------ Resumen ---
 
 
+def _mas_frecuente(valores: list[str]) -> str:
+    valores = [v for v in valores if v]
+    if not valores:
+        return ""
+    conteo = Counter(valores)
+    maximo = max(conteo.values())
+    return next(v for v in valores if conteo[v] == maximo)  # en empate, el primero que aparece
+
+
 @dataclass
-class DatosExtraidos:
-    tipo_documento: str = "otro"
-    nombre: str = ""
-    rut: str = ""
-    otros_ruts: list[str] = field(default_factory=list)
-    fechas: list[str] = field(default_factory=list)
-    correos: list[str] = field(default_factory=list)
-    telefonos: list[str] = field(default_factory=list)
+class DatosPagina:
+    pagina: int
+    tipo: str
+    rut: str
+    nombre: str
+    fechas: list[str]
+    confianza: float
+    extracto: str
 
     def como_dict(self) -> dict:
         return asdict(self)
 
 
-def extraer(texto: str) -> DatosExtraidos:
+@dataclass
+class DatosExtraidos:
+    tipo_documento: str = "otro"
+    tipos_encontrados: list[str] = field(default_factory=list)
+    nombre: str = ""
+    rut: str = ""
+    otros_ruts: list[str] = field(default_factory=list)
+    fecha_min: str = ""
+    fecha_max: str = ""
+    fechas: list[str] = field(default_factory=list)
+    correos: list[str] = field(default_factory=list)
+    telefonos: list[str] = field(default_factory=list)
+    paginas: list[DatosPagina] = field(default_factory=list)
+
+    def como_dict(self) -> dict:
+        return asdict(self)
+
+
+def analizar_pagina(numero: int, texto: str, confianza: float = 0.0) -> DatosPagina:
     ruts = buscar_ruts(texto)
+    extracto = " ".join(texto.split())[:200]
+    return DatosPagina(numero, clasificar(texto), ruts[0] if ruts else "", buscar_nombre(texto),
+                       buscar_fechas(texto), round(confianza, 1), extracto)
+
+
+def extraer(texto: str) -> DatosExtraidos:
+    """Extrae datos de un texto suelto (una página o todo el documento)."""
+    return extraer_documento([texto])
+
+
+def extraer_documento(textos: list[str], confianzas: list[float] | None = None) -> DatosExtraidos:
+    """Analiza cada página y consolida: el RUT y el nombre que más se repiten son los del titular
+    (en una ficha clínica aparecen en casi todas las páginas); los demás quedan como otros_ruts."""
+    confianzas = confianzas or [0.0] * len(textos)
+    paginas = [analizar_pagina(i, t, c) for i, (t, c) in enumerate(zip(textos, confianzas), 1)]
+    completo = "\n".join(textos)
+
+    todos_ruts = buscar_ruts(completo)
+    conteo_ruts = [r for t in textos for r in buscar_ruts(t)]
+    rut = _mas_frecuente(conteo_ruts) or (todos_ruts[0] if todos_ruts else "")
+    nombre = _mas_frecuente([p.nombre for p in paginas]) or buscar_nombre(completo)
+
+    tipos = [p.tipo for p in paginas if p.tipo != "otro"]
+    tipo = _mas_frecuente(tipos) or clasificar(completo)
+    fechas = buscar_fechas(completo)
     return DatosExtraidos(
-        tipo_documento=clasificar(texto),
-        nombre=buscar_nombre(texto),
-        rut=ruts[0] if ruts else "",
-        otros_ruts=ruts[1:],
-        fechas=buscar_fechas(texto),
-        correos=buscar_correos(texto),
-        telefonos=buscar_telefonos(texto),
+        tipo_documento=tipo,
+        tipos_encontrados=sorted(set(tipos)),
+        nombre=nombre,
+        rut=rut,
+        otros_ruts=[r for r in todos_ruts if r != rut],
+        fecha_min=min(fechas) if fechas else "",
+        fecha_max=max(fechas) if fechas else "",
+        fechas=fechas,
+        correos=buscar_correos(completo),
+        telefonos=buscar_telefonos(completo),
+        paginas=paginas,
     )

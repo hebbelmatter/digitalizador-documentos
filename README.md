@@ -4,30 +4,57 @@ Programa que corre **en tu computador**, sin subir nada a internet, y convierte 
 
 - un **PDF buscable**, con la imagen limpia y el texto seleccionable;
 - el **texto completo** (`.txt`) y los **datos extraídos** (`.json`);
-- una fila nueva en **`resumen.csv`**, que se abre directo en Excel.
+- un **Excel `resumen.xlsx`** con dos hojas: *Documentos* (una fila por archivo, con enlace al PDF) y *Páginas* (una fila por página: tipo, RUT, nombre y fechas).
 
-Pensado para los documentos de **admisión**: cédula, certificado de nacimiento, certificado de notas, alumno regular, informe de personalidad, etc.
+Pensado para documentos clínicos y administrativos (fichas, epicrisis, interconsultas, exámenes, recetas, certificados, cédulas), incluidos PDF largos con muchas páginas.
+
+## Interconsultas no pertinentes (SIC)
+
+Pantalla principal al abrir `iniciar.bat`. Lee las **Solicitudes de Interconsulta** escaneadas (formulario del Servicio de Salud Valparaíso-San Antonio) y agrega una fila por PDF a la planilla *INTERCONSULTAS NO PERTINENTES*:
+
+| Columna | De dónde sale |
+|---|---|
+| MES | Mes en que se hace la revisión (fecha del computador) |
+| FECHA SIC | Fecha de solicitud del formulario |
+| N° DE FOLIO | N° Folio SIDRA (Ws…) |
+| RUT | RUN del paciente (lectura casilla por casilla, validado con el dígito verificador) |
+| NOMBRE | Nombres + apellido paterno + materno |
+| SERVICIO | Unidad o Especialidad |
+| INDICACION PRIORIZADOR | Texto manuscrito junto al timbre "NO PERTINENTE" → `CORRESPONDE ATENCION UOM/JUNAEB/UAPO` |
+| DESTINO | Establecimiento de origen ("Centro de Salud Familiar" → "CESFAM") |
+| DIGITADO POR | Siempre `OCR` |
+
+- La letra manuscrita no se lee de forma confiable con OCR local: la pantalla muestra el recorte de esa zona y se confirma con un clic (UOM, JUNAEB, UAPO u otra). Si se alcanza a leer, o el paciente tiene 65 años o más (UOM), viene sugerida.
+- **UOM** va a la hoja **">65"**; JUNAEB, UAPO y otras, a **Hoja1**.
+- No se repiten folios que ya estén en la planilla.
+- Puedes subir tu planilla actual para continuarla, o partir de la plantilla vacía incluida. La planilla de trabajo queda en `salida/interconsultas/` y se descarga con un botón.
+
+Por línea de comandos (sin confirmación manual del priorizador):
+
+```bash
+python -m digitalizador interconsultas "C:\Escaneos\SIC" --planilla mi_planilla.xlsx -o planilla_actualizada.xlsx
+```
 
 ## Qué hace con cada documento
 
 1. **Limpia la imagen**: en las fotos detecta el borde de la hoja y corrige la perspectiva. Además endereza el texto inclinado, quita sombras y ruido, y gira las páginas que vienen de lado.
 2. **Hace OCR** en español con Tesseract.
-3. **Extrae datos**:
-   - RUT/RUN, validando el dígito verificador
-   - nombre
-   - fechas, en formato AAAA-MM-DD
+3. **Extrae datos, página por página**:
+   - RUT/RUN, validando el dígito verificador (el que más se repite es el del titular)
+   - nombre (etiquetas "Nombre", "Paciente", etc.)
+   - fechas en formato AAAA-MM-DD, descartando fechas imposibles; período cubierto
    - correo y teléfono
-   - tipo de documento
+   - tipo de cada página (epicrisis, interconsulta, examen, receta…)
 4. **Ordena** los archivos en una carpeta por postulante: usa el RUT detectado o el nombre que le indiques.
 5. **No repite trabajo**: si vuelves a pasar el mismo archivo, se omite.
 
 ```
 salida/
-├── resumen.csv
+├── resumen.xlsx                 ← abre en Excel
 ├── 21345678-4/
-│   ├── certificado_notas_foto_celular.pdf   ← PDF buscable
-│   ├── certificado_notas_foto_celular.txt
-│   └── certificado_notas_foto_celular.json
+│   ├── ficha_paciente.pdf       ← PDF buscable
+│   ├── ficha_paciente.txt
+│   └── ficha_paciente.json
 └── sin_identificar/                         ← documentos sin RUT legible
 ```
 
@@ -70,8 +97,11 @@ python -m digitalizador procesar fotos/ --postulante "María Pérez"
 # Vigilar la carpeta donde guarda el escáner y procesar lo que llegue
 python -m digitalizador vigilar "C:\Escaneos" -o salida
 
-# Interfaz web
+# Interfaz en el navegador (solo local)
 python -m digitalizador web
+
+# Regenerar el Excel con todo lo ya procesado
+python -m digitalizador excel -o salida
 ```
 
 Opciones útiles:
@@ -92,16 +122,20 @@ Opciones útiles:
 - Para fotos con el celular, pon la hoja sobre un fondo oscuro, con buena luz y sin flash.
 - Revisa a mano los documentos con **confianza OCR menor a 60** (en la web aparecen en naranjo).
 
+## Actualizar a una versión nueva
+
+Copia los archivos nuevos encima de la carpeta del proyecto y acepta reemplazar. **No borres** las carpetas `.venv` ni `salida`: ahí están las librerías instaladas y tus resultados. Al abrir `iniciar.bat` se instala lo que falte.
+
 ## Privacidad
 
-Todo se procesa localmente. El `.gitignore` excluye las carpetas `salida/` y `entrada/` y los PDF e imágenes, para que **nunca se suban documentos de postulantes al repositorio**.
+Todo se procesa localmente: el navegador solo muestra la pantalla desde `127.0.0.1` (este mismo computador). El `.gitignore` excluye las carpetas `salida/` y `entrada/` y los PDF e imágenes, para que **nunca se suban documentos de postulantes al repositorio**.
 
 ## Personalizar la extracción
 
 Las reglas están en `digitalizador/extraccion.py`:
 
 - `TIPOS`: palabras clave que definen cada tipo de documento.
-- `buscar_nombre`, `buscar_ruts`, etc.: un buscador por cada campo. Para agregar uno nuevo (curso, colegio de origen, promedio…), crea una función `buscar_x` y súmala a `DatosExtraidos` y a `COLUMNAS_CSV` en `procesador.py`.
+- `buscar_nombre`, `buscar_ruts`, etc.: un buscador por cada campo. Para agregar uno nuevo (diagnóstico, servicio, médico…), crea una función `buscar_x`, súmala a `DatosExtraidos` y agrega la columna en `excel.py`.
 
 Pruebas:
 
