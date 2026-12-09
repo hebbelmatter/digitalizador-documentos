@@ -60,30 +60,23 @@ salida/
 
 ## Instalación
 
-### 1. Instalar Tesseract (el motor de OCR)
+### PC con Windows sin internet (kit en pendrive)
 
-- **Windows**: descarga el instalador desde <https://github.com/UB-Mannheim/tesseract/wiki>. Al instalar, marca **Spanish** en *Additional language data*.
-- **macOS**: `brew install tesseract tesseract-lang`
-- **Ubuntu/Debian**: `sudo apt install tesseract-ocr tesseract-ocr-spa`
+1. En un Mac con internet, desde la carpeta del proyecto:
+   ```bash
+   bash herramientas/preparar_kit_windows.sh
+   ```
+   Arma `~/Desktop/kit_digitalizador/kit_digitalizador.zip` con Python 3.12 para Windows, Tesseract portable (extraído con 7-Zip del instalador de UB Mannheim), los idiomas `spa`/`eng`/`osd`, `pdf.ttf` y todas las librerías compiladas para Windows.
+2. En Windows: descomprimir y hacer doble clic en **`instalar.bat`**. No necesita internet ni permisos de administrador: instala Python solo para el usuario, crea `.venv`, instala las librerías desde `paquetes/`, prueba el OCR (`python -m digitalizador.diagnostico`) y crea el acceso directo **Interconsultas** en el Escritorio.
 
-### 2. Instalar Python 3.10 o superior
+### Instalación manual
 
-Lo descargas desde <https://www.python.org/downloads/>. En Windows, marca *Add Python to PATH*.
-
-### 3. Abrir el programa
-
-- **Windows**: doble clic en `iniciar.bat`
-- **macOS**: doble clic en `iniciar.command`. La primera vez puede que tengas que dar permiso: clic derecho → Abrir.
-
-La primera vez instala lo necesario y luego abre el navegador en `http://127.0.0.1:8765`. Arrastra los documentos y listo.
-
-Instalación manual:
-
-```bash
-python -m venv .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-```
+1. **Tesseract**:
+   - **Windows**: instalador de <https://github.com/UB-Mannheim/tesseract/wiki> (marcar *Spanish*).
+   - **macOS**: `brew install tesseract tesseract-lang`
+   - **Ubuntu/Debian**: `sudo apt install tesseract-ocr tesseract-ocr-spa`
+2. **Python 3.10 o superior** (<https://www.python.org/downloads/>; en Windows marca *Add Python to PATH*).
+3. **Abrir**: doble clic en `instalar.bat` y luego `iniciar.bat` (Windows) o `iniciar.command` (macOS).
 
 ## Uso por línea de comandos
 

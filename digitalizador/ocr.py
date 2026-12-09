@@ -15,21 +15,35 @@ from pypdf import PdfReader, PdfWriter
 IDIOMA_POR_DEFECTO = "spa+eng"
 
 
+# Kit de instalación: Tesseract portable y sus idiomas dentro de la carpeta del programa.
+CARPETA_PROGRAMA = Path(__file__).resolve().parents[1]
+TESSERACT_PORTABLE = CARPETA_PROGRAMA / "tesseract" / "tesseract.exe"
+TESSDATA_KIT = CARPETA_PROGRAMA / "tessdata"
+
+
 def _fijar_tessdata(exe: str) -> None:
-    """Si junto a tesseract.exe hay una carpeta tessdata, la usa (por si se movió la instalación)."""
+    """Elige la carpeta de idiomas: primero la del kit (completa: spa, eng, osd, pdf.ttf);
+    si no, la que está junto a tesseract.exe (por si se movió la instalación)."""
+    if (TESSDATA_KIT / "spa.traineddata").exists():
+        os.environ["TESSDATA_PREFIX"] = str(TESSDATA_KIT)
+        return
     tessdata = Path(exe).parent / "tessdata"
     if not os.environ.get("TESSDATA_PREFIX") and tessdata.is_dir():
         os.environ["TESSDATA_PREFIX"] = str(tessdata)
 
 
 def configurar_tesseract(ruta: str | None = None) -> None:
-    """Ubica tesseract.exe en Windows si no está en el PATH."""
+    """Ubica tesseract.exe: el indicado, el portable del kit, el del PATH o los lugares típicos de Windows."""
     ruta = ruta or os.environ.get("TESSERACT_CMD")
+    if not ruta and TESSERACT_PORTABLE.exists():
+        ruta = str(TESSERACT_PORTABLE)
     if ruta:
         pytesseract.pytesseract.tesseract_cmd = ruta
         _fijar_tessdata(ruta)
         return
     if shutil.which("tesseract"):
+        if (TESSDATA_KIT / "spa.traineddata").exists():
+            os.environ["TESSDATA_PREFIX"] = str(TESSDATA_KIT)
         return
     for candidato in (
         # Instalación "solo para mí" del instalador de UB Mannheim

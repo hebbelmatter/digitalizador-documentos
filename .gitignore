@@ -31,3 +31,9 @@ salida_controles/
 # Sistema
 .DS_Store
 Thumbs.db
+
+# Kit de instalación para Windows (se arma con herramientas/preparar_kit_windows.sh)
+instaladores/
+paquetes/
+tesseract/
+/tessdata/

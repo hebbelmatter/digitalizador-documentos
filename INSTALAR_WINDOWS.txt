@@ -1,31 +1,29 @@
 DIGITALIZADOR DE DOCUMENTOS - INSTALACION EN WINDOWS
 ====================================================
 
-Se hace una sola vez. Necesita internet la primera vez (para instalar librerias).
+INSTALACION EN UN PC NUEVO (sin internet ni permisos de administrador)
+---------------------------------------------------------------------
+A) En el Mac (una vez, con internet):
+   1. Abrir la Terminal y ejecutar:
+        cd ~/Proyectos/digitalizador-documentos
+        git pull
+        bash herramientas/preparar_kit_windows.sh
+   2. Se crea en el Escritorio la carpeta "kit_digitalizador" con el archivo
+      kit_digitalizador.zip (unos 300 MB). Copiarlo a un pendrive.
 
-1) INSTALAR PYTHON
-   - Descargar Python 3.12 o superior: https://www.python.org/downloads/windows/
-   - IMPORTANTE: en la primera pantalla del instalador marcar
-     "Add python.exe to PATH" y luego "Install Now".
+B) En el PC con Windows:
+   1. Copiar kit_digitalizador.zip desde el pendrive a "Documentos".
+   2. Clic derecho > "Extraer todo" > Extraer.
+   3. Abrir la carpeta digitalizador-documentos y hacer doble clic en instalar.bat
+      - Si aparece "Windows protegio su PC": "Mas informacion" > "Ejecutar de todas formas".
+      - Instala Python, deja Tesseract listo, instala las librerias y prueba el OCR.
+        Tarda unos 5 minutos. No necesita internet.
+   4. Al terminar queda un acceso directo "Interconsultas" en el Escritorio.
 
-2) INSTALAR TESSERACT (motor de OCR)
-   - Descargar el instalador de 64 bits:
-     https://github.com/UB-Mannheim/tesseract/wiki
-     (si ese PC no abre GitHub, descargarlo desde otro equipo y copiarlo con un pendrive)
-   - En "Choose Components" > "Additional language data" marcar "Spanish".
-   - Dejar la carpeta por defecto: C:\Program Files\Tesseract-OCR
-
-3) DESCOMPRIMIR ESTE PROYECTO
-   - Clic derecho en digitalizador-documentos.zip > "Extraer todo"
-   - Por ejemplo en: Documentos\digitalizador-documentos
-
-4) ABRIR EL PROGRAMA (se abre en "Interconsultas no pertinentes")
-   - Doble clic en iniciar.bat
-   - La primera vez demora unos minutos (instala librerias).
-   - Se abre el navegador en http://127.0.0.1:8765 : arrastrar los documentos.
-   - Los resultados quedan en la carpeta "salida". El boton "Descargar Excel"
-     entrega resumen.xlsx (hoja Documentos y hoja Paginas).
-   - Para cerrar: cerrar la ventana negra.
+USO DIARIO
+   - Doble clic en "Interconsultas" (Escritorio) o en iniciar.bat.
+   - Se abre el navegador con la pantalla del programa. NO cerrar la ventana negra
+     mientras se usa. Todo se procesa en este computador.
 
 INTERCONSULTAS NO PERTINENTES
    1. (Opcional) "Usar mi planilla...": elegir la planilla Excel actual para continuarla.
@@ -36,27 +34,19 @@ INTERCONSULTAS NO PERTINENTES
    UOM se agrega en la hoja ">65"; el resto en "Hoja1". Los folios repetidos no se agregan.
 
 ACTUALIZAR A UNA VERSION NUEVA
-   - Descomprimir el zip nuevo y copiar su contenido ENCIMA de la carpeta actual
-     (aceptar "Reemplazar los archivos en el destino").
-   - NO borrar las carpetas .venv ni salida.
-   - Abrir iniciar.bat: instala solo lo que falte.
+   - Armar un kit nuevo en el Mac (paso A) o usar el zip del programa.
+   - Copiar su contenido ENCIMA de la carpeta actual ("Reemplazar los archivos").
+   - NO borrar las carpetas .venv ni salida (librerias instaladas y resultados).
 
 SI ALGO FALLA
-   - "Windows protegio su PC": clic en "Mas informacion" > "Ejecutar de todas formas".
-   - "Python no se encontro" o se abre la Microsoft Store: reinstalar Python marcando
-     "Add python.exe to PATH". Borrar la carpeta .venv del proyecto y volver a abrir iniciar.bat.
-   - Fallo la instalacion de librerias (red institucional / proxy): borrar la carpeta .venv,
-     revisar la conexion o pedir a TI acceso a pypi.org, y volver a abrir iniciar.bat.
-   - "Failed loading language 'spa'": reinstalar Tesseract marcando "Spanish",
-     o copiar spa.traineddata y eng.traineddata a la carpeta tessdata.
+   - Para revisar el OCR: abrir cmd en la carpeta del programa y ejecutar
+       .venv\Scripts\python.exe -m digitalizador.diagnostico
+     Debe mostrar Tesseract, su version y los idiomas spa y eng con un check.
+   - "La instalacion NO termino": sacar una foto de la ventana negra.
    - Aviso "PDF sin texto seleccionable": falta pdf.ttf en la carpeta tessdata.
-     El programa funciona igual (texto y Excel), pero el PDF no permite buscar texto.
-   - Tesseract instalado en otra carpeta: abrir cmd en la carpeta del proyecto y ejecutar
-       .venv\Scripts\activate
-       python -m digitalizador web --tesseract "C:\ruta\a\tesseract.exe"
+     El programa funciona igual, pero el PDF no permite buscar texto.
 
-USO POR LINEA DE COMANDOS (opcional)
-   Abrir cmd en la carpeta del proyecto:
-       .venv\Scripts\activate
-       python -m digitalizador procesar "C:\Escaneos" -o salida
-       python -m digitalizador vigilar "C:\Escaneos" -o salida
+INSTALACION MANUAL (PC con internet, sin kit)
+   1. Python 3.12: https://www.python.org/downloads/windows/ (marcar "Add python.exe to PATH").
+   2. Tesseract: https://github.com/UB-Mannheim/tesseract/wiki (marcar "Spanish").
+   3. Doble clic en instalar.bat (descarga las librerias desde internet).
