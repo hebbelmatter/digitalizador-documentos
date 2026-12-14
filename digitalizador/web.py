@@ -12,6 +12,7 @@ import webbrowser
 from pathlib import Path
 
 from flask import Flask, abort, jsonify, request, send_from_directory
+from urllib.parse import urlsplit
 from werkzeug.utils import secure_filename
 
 from .cargar import es_soportado
@@ -115,12 +116,57 @@ def _abrir_en_sistema(ruta: Path) -> None:
         subprocess.Popen(["xdg-open", str(ruta)])
 
 
+HOSTS_LOCALES = {"127.0.0.1", "localhost"}
+
+
+def _proteger(app: Flask) -> None:
+    """Medidas de seguridad del servidor local.
+
+    - Solo acepta peticiones dirigidas a 127.0.0.1/localhost (evita "DNS rebinding").
+    - Las peticiones que modifican algo (POST) deben venir de la propia página del
+      programa (encabezado Origin/Referer); así otra página web abierta en el mismo
+      navegador no puede enviarle órdenes (CSRF).
+    - Cabeceras que impiden incrustar la página en otros sitios y cargar recursos externos.
+    """
+
+    @app.before_request
+    def _verificar_origen():
+        host = (request.host or "").rsplit(":", 1)[0].strip("[]").lower()
+        if host not in HOSTS_LOCALES:
+            abort(403)
+        if request.method not in ("GET", "HEAD", "OPTIONS"):
+            origen = request.headers.get("Origin") or request.headers.get("Referer") or ""
+            if origen and origen != "null":
+                # Debe ser exactamente la misma dirección y puerto que el programa.
+                if urlsplit(origen).netloc.lower() != (request.host or "").lower():
+                    abort(403)
+            elif request.headers.get("Sec-Fetch-Site") not in (None, "same-origin", "none"):
+                abort(403)
+
+    @app.after_request
+    def _cabeceras(resp):
+        resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+        resp.headers.setdefault("X-Frame-Options", "DENY")
+        resp.headers.setdefault("Referrer-Policy", "no-referrer")
+        resp.headers.setdefault("Cross-Origin-Resource-Policy", "same-origin")
+        resp.headers.setdefault(
+            "Content-Security-Policy",
+            "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
+            "script-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; "
+            "form-action 'self'; base-uri 'none'",
+        )
+        if request.path.startswith(("/archivo/", "/sic/", "/documentos", "/estado")):
+            resp.headers.setdefault("Cache-Control", "no-store")
+        return resp
+
+
 def crear_app(salida: Path, idioma: str = "spa+eng") -> Flask:
     salida = salida.resolve()
     salida.mkdir(parents=True, exist_ok=True)
     app = Flask(__name__)
     app.config["MAX_CONTENT_LENGTH"] = 500 * 1024 * 1024
     candado = threading.Lock()  # un documento a la vez
+    _proteger(app)
     estado = {"mensaje": "", "actual": 0, "total": 0}
 
     def progreso(msg: str) -> None:
