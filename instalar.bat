@@ -9,17 +9,28 @@ echo   Instalacion del Digitalizador de documentos
 echo ==================================================
 echo.
 
-rem ---------- 1. Python 3.12 (solo para este usuario) ----------
-set "PYBASE=%LOCALAPPDATA%\Programs\Python\Python312\python.exe"
-if exist "%PYBASE%" goto python_ok
+rem ---------- 1. Python ----------
+rem a) Python 3.12 ya instalado para este usuario
+set "PYBASE="
+if exist "%LOCALAPPDATA%\Programs\Python\Python312\python.exe" set "PYBASE=%LOCALAPPDATA%\Programs\Python\Python312\python.exe"
+if defined PYBASE goto python_ok
+rem b) Instalador incluido en el kit (instalacion silenciosa, sin administrador)
 set "PYINST="
 for %%f in ("instaladores\python-3.12*-amd64.exe") do set "PYINST=%%~ff"
-if not defined PYINST goto falta_python
+if not defined PYINST goto buscar_python
 echo [1/5] Instalando Python 3.12. Puede tardar 1 a 3 minutos...
 "%PYINST%" /quiet InstallAllUsers=0 PrependPath=1 Include_launcher=0 Include_test=0 Include_doc=0 Shortcuts=0
-if not exist "%PYBASE%" goto error_python
+if exist "%LOCALAPPDATA%\Programs\Python\Python312\python.exe" set "PYBASE=%LOCALAPPDATA%\Programs\Python\Python312\python.exe"
+if defined PYBASE goto python_ok
+goto error_python
+:buscar_python
+rem c) Cualquier Python 3.10 o superior ya instalado en el PC
+for /f "delims=" %%p in ('py -3 -c "import sys; print(sys.executable)" 2^>nul') do set "PYBASE=%%p"
+if not defined PYBASE for /f "delims=" %%p in ('python -c "import sys; print(sys.executable)" 2^>nul') do set "PYBASE=%%p"
+if not defined PYBASE goto falta_python
+"%PYBASE%" -c "import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)" 2>nul || goto falta_python
 :python_ok
-echo [1/5] Python 3.12 ............ OK
+echo [1/5] Python ................. OK
 
 rem ---------- 2. Tesseract (motor de OCR) ----------
 if exist "tesseract\tesseract.exe" goto tesseract_ok
@@ -44,12 +55,17 @@ echo [3/5] Idiomas (espanol) ...... OK
 
 rem ---------- 4. Entorno y librerias ----------
 set "PY=%~dp0.venv\Scripts\python.exe"
-if exist "%PY%" (
+rem Las librerias del kit (carpeta paquetes) son para Python 3.12
+if exist "%PY%" if exist "paquetes\*.whl" (
   "%PY%" -c "import sys; sys.exit(0 if sys.version_info[:2]==(3,12) else 1)" 2>nul || rmdir /s /q .venv
 )
 if not exist "%PY%" "%PYBASE%" -m venv .venv
 if not exist "%PY%" goto error_venv
-echo [4/5] Instalando librerias (1 a 3 minutos)...
+if exist "paquetes\*.whl" (
+  echo [4/5] Instalando librerias desde el kit, 1 a 3 minutos...
+) else (
+  echo [4/5] Descargando e instalando librerias desde internet, 2 a 5 minutos...
+)
 if exist "paquetes\*.whl" (
   "%PY%" -m pip install --disable-pip-version-check -q --no-index --find-links paquetes -r requirements.txt
 ) else (
@@ -79,8 +95,9 @@ pause
 exit /b 0
 
 :falta_python
-echo No se encontro el instalador de Python en la carpeta "instaladores".
-echo Usa la carpeta completa del kit, preparada en el Mac.
+echo No se encontro Python en este PC.
+echo Instalalo desde https://www.python.org/downloads/windows/
+echo marcando la casilla "Add python.exe to PATH", y vuelve a abrir instalar.bat.
 goto fin_error
 :error_python
 echo No se pudo instalar Python. Ejecuta a mano el archivo de la carpeta "instaladores"
@@ -100,7 +117,8 @@ goto fin_error
 echo No se pudo crear el entorno de Python (.venv).
 goto fin_error
 :error_paquetes
-echo No se pudieron instalar las librerias. Saca una foto de esta ventana.
+echo No se pudieron instalar las librerias. Si el kit no trae la carpeta "paquetes",
+echo este PC necesita acceso a internet ^(pypi.org^). Saca una foto de esta ventana.
 goto fin_error
 :error_diagnostico
 echo El OCR no quedo listo. Saca una foto de esta ventana.
